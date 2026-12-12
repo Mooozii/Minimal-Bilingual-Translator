@@ -29,21 +29,6 @@
 - **克制边界与零隐私收集**
   - 仅做网页原位双语对照 / 替换式翻译；不包含划词查词、悬浮球、生词本、PDF/字幕翻译、账号同步或遥测统计。
 
-### 安装方式（加载已解压扩展）
-
-1. **方式一：直接下载 Release 压缩包**
-   - 从本仓库 [Releases](../../releases) 下载最新的 `minimal-bilingual-translator-*-chrome.zip` 并解压到任意本地目录。
-2. **方式二：本地从源码构建**
-   ```bash
-   npm install
-   npm run build
-   ```
-   构建产物位于 `.output/chrome-mv3/`（如需打包成 `.zip`，运行 `npm run zip`）。
-3. **加载到 Chrome / Edge**
-   - 打开 `chrome://extensions/`（Edge 为 `edge://extensions/`）。
-   - 开启右上角 **开发者模式（Developer mode）**。
-   - 点击 **加载已解压的扩展程序（Load unpacked）**，选择解压后的文件夹（或 `.output/chrome-mv3`）。
-
 ### 技术栈与项目结构
 
 - **框架**：WXT (Manifest V3) + TypeScript + Vite
@@ -59,6 +44,15 @@ src/
 ├── rules/        # 8 大内置站点规则与通用网页提取规则
 └── shared/       # 类型定义、默认配置、存储迁移、排版归一化工具
 ```
+
+### 快速安装（推荐直接下载成品包）
+
+1. 前往本仓库右侧 [Releases](https://github.com/Mooozii/Minimal-Bilingual-Translator/releases) 页面，下载最新版本的 `minimal-bilingual-translator-1.0.0-chrome.zip`（无需下载 `Source code`）。
+2. 将压缩包解压到一个固定文件夹（之后不要删除该文件夹）。
+3. 打开 Chrome `chrome://extensions` 或 Edge `edge://extensions`，开启右上角 **开发者模式**。
+4. 点击 **加载已解压的扩展程序**，选择刚才解压出来的文件夹即可使用。
+
+> 提示：安装或更新扩展后，刷新已打开的网页即可生效；如需从源码自行构建，可运行 `npm install && npm run build` 后加载 `.output/chrome-mv3` 文件夹。
 
 ---
 
@@ -86,21 +80,6 @@ A **100% free, keyless, lightweight, low-memory** Chrome / Edge Manifest V3 brow
 - **Focused Scope & Privacy First**
   - Strictly focused on in-context bilingual / replace translation—no selection popups, floating balls, flashcards, PDF/subtitle translation, accounts, cloud sync, or analytics.
 
-### Installation (Load Unpacked)
-
-1. **Option 1: Download from Releases**
-   - Download the latest `minimal-bilingual-translator-*-chrome.zip` from [Releases](../../releases) and unzip it to a local folder.
-2. **Option 2: Build from Source**
-   ```bash
-   npm install
-   npm run build
-   ```
-   The unpacked extension is generated at `.output/chrome-mv3/` (run `npm run zip` to produce a distributable `.zip` archive).
-3. **Load in Chrome / Edge**
-   - Open `chrome://extensions/` (or `edge://extensions/`).
-   - Enable **Developer mode** in the top-right corner.
-   - Click **Load unpacked** and select the extracted folder (or `.output/chrome-mv3`).
-
 ### Tech Stack & Layout
 
 - **Framework**: WXT (Manifest V3) + TypeScript + Vite
@@ -116,3 +95,12 @@ src/
 ├── rules/        # 8 built-in site rules + generic page extractor
 └── shared/       # Types, defaults, storage migration, paragraph formatting utils
 ```
+
+### Quick Install (Prebuilt Package Recommended)
+
+1. Go to the [Releases](https://github.com/Mooozii/Minimal-Bilingual-Translator/releases) page on the right side of this repository and download the latest `minimal-bilingual-translator-1.0.0-chrome.zip` (no need to download `Source code`).
+2. Extract the archive into a permanent folder (do not delete this folder afterward).
+3. Open `chrome://extensions` in Chrome or `edge://extensions` in Edge, and enable **Developer mode** in the top-right corner.
+4. Click **Load unpacked** and select the extracted folder to start using it.
+
+> Tip: Refresh any already-open tabs after installing or updating the extension. If you prefer building from source, run `npm install && npm run build` and load the `.output/chrome-mv3` folder.
