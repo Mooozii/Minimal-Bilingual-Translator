@@ -1,0 +1,38 @@
+import type { SiteRule } from '../shared/types';
+
+export const instagramRule: SiteRule = {
+  id: 'instagram',
+  name: 'Instagram',
+  hosts: ['instagram.com'],
+  observeRoots: ['body'],
+  selectors: [
+    'article h1',
+    'main h1',
+    'div[role="dialog"] h1',
+    'span[dir="auto"]',
+    'div[dir="auto"]',
+    'span._ap3a',
+    'div[role="dialog"] span',
+    'ul li span',
+  ],
+  excludeSelectors: [
+    'nav',
+    '[role="navigation"]',
+    '[role="banner"]',
+    '[role="menu"]',
+    '[role="tablist"]',
+    'article header',
+    'footer',
+    'button',
+    '[role="button"]:not(:has(a[href], time, li, ul, article, section, [role="dialog"], [role="article"], [role="button"], button, h1, h2, h3))',
+    'a[href]',
+    'time',
+    'form',
+    'textarea',
+    'input',
+    'pre',
+    'code',
+    '[contenteditable="true"]',
+  ],
+  builtin: true,
+};

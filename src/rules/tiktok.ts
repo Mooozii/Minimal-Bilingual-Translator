@@ -1,0 +1,37 @@
+import type { SiteRule } from '../shared/types';
+
+export const tiktokRule: SiteRule = {
+  id: 'tiktok',
+  name: 'TikTok',
+  hosts: ['tiktok.com'],
+  observeRoots: ['body'],
+  selectors: [
+    '[data-e2e="video-desc"]',
+    '[data-e2e="browse-video-desc"]',
+    '[data-e2e="search-card-video-caption"]',
+    '[data-e2e^="comment-level-"]',
+    '[data-e2e="comment-text"]',
+    '[class*="PCommentText"]',
+    '[class*="DivCommentContentContainer"] p',
+    '[data-e2e="user-bio"]',
+  ],
+  excludeSelectors: [
+    'nav',
+    'header',
+    'footer',
+    'button',
+    'form',
+    'textarea',
+    'input',
+    'pre',
+    'code',
+    '[data-e2e="comment-input"]',
+    '[data-e2e^="comment-username"]',
+    '[data-e2e^="comment-time"]',
+    '[data-e2e^="comment-like"]',
+    '[data-e2e^="comment-reply"]',
+    '[data-e2e^="view-more"]',
+    '[contenteditable="true"]',
+  ],
+  builtin: true,
+};
