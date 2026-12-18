@@ -10,7 +10,7 @@ export default defineConfig({
   manifest: {
     name: '简译 · 网页自动双语翻译',
     description: '纯免费免Key、极简低占用自动滚动网页双语对照翻译扩展',
-    version: '1.0.0',
+    version: '1.1.0',
     permissions: ['storage', 'declarativeNetRequest', 'activeTab', 'offscreen'],
     host_permissions: [
       'https://translate.googleapis.com/*',
