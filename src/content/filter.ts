@@ -510,3 +510,69 @@ export function shouldTranslateText(
 ): boolean {
   return checkTextTranslatable(text, targetLang, skipWords, options);
 }
+
+export const MAX_SELECTION_CHARS = 2000;
+
+/**
+ * Validates selected text for popup translation:
+ * skips empty/whitespace, over-limit text, pure numbers/symbols/emojis, and pure URLs.
+ */
+export function isValidSelectionText(text: string): boolean {
+  const trimmed = text.trim();
+  if (!trimmed || trimmed.length > MAX_SELECTION_CHARS) return false;
+
+  const withoutUrls = stripUrlsForCheck(trimmed).trim();
+  if (!withoutUrls) return false;
+
+  const remaining = withoutUrls.replace(
+    /[\p{Extended_Pictographic}\p{Emoji_Component}\p{P}\p{S}\p{N}\s]/gu,
+    '',
+  );
+  return /\p{L}/u.test(remaining);
+}
+
+/**
+ * Smart bidirectional Chinese <-> English resolution for selection translation:
+ * if global target language is Chinese (zh-CN/zh-TW) and selected text is predominantly Chinese,
+ * temporarily flip target language to English ('en').
+ */
+export function resolveSelectionTargetLang(
+  text: string,
+  globalTargetLang: TargetLang,
+): TargetLang {
+  if (globalTargetLang !== 'zh-CN' && globalTargetLang !== 'zh-TW') {
+    return globalTargetLang;
+  }
+
+  const hanCount = (text.match(/[\u4e00-\u9fff\u3400-\u34bf]/g) ?? []).length;
+  const kanaCount = (text.match(/[\u3040-\u309f\u30a0-\u30ff]/g) ?? []).length;
+  const hangulCount = (text.match(/[\uac00-\ud7af\u1100-\u11ff]/g) ?? []).length;
+  const cyrillicCount = (text.match(/[\u0400-\u04ff]/g) ?? []).length;
+  const latinCount = (text.match(/[A-Za-zÀ-ÖØ-öø-ÿ]/g) ?? []).length;
+
+  const totalLetters = hanCount + kanaCount + hangulCount + cyrillicCount + latinCount;
+  if (totalLetters === 0) return globalTargetLang;
+
+  // Exclude Japanese (Kana + Kanji)
+  if (kanaCount >= 2 || (kanaCount >= 1 && hanCount <= kanaCount * 2)) {
+    return globalTargetLang;
+  }
+
+  if (hanCount >= 1 && hanCount / totalLetters >= 0.45) {
+    return 'en';
+  }
+
+  return globalTargetLang;
+}
+
+/**
+ * Detects whether selected text is a single English word (allowing hyphens/apostrophes)
+ * or a short common English phrase (up to 3 words) suitable for dictionary/phonetic lookup.
+ */
+export function isDictionaryCandidate(text: string): boolean {
+  const compact = text.replace(/\s+/g, ' ').trim();
+  if (!compact || compact.length > 40) return false;
+  const letterCount = (compact.match(/[A-Za-z]/g) ?? []).length;
+  if (letterCount < 2) return false;
+  return /^[A-Za-z]+(?:[-'][A-Za-z]+)*(?:\s+[A-Za-z]+(?:[-'][A-Za-z]+)*){0,2}$/.test(compact);
+}

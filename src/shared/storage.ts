@@ -1,10 +1,11 @@
 import { browser } from 'wxt/browser';
 import { DEFAULT_SETTINGS } from './constants';
-import type { EngineId, ExtensionSettings, SiteMode } from './types';
+import type { EngineId, ExtensionSettings, SiteMode, TtsSlowRate } from './types';
 
 const SETTINGS_KEY = 'mt_settings_v1';
 const MIGRATED_YOUDAO_KEY = 'mt_migrated_youdao_default_v1';
 const VALID_ENGINES: EngineId[] = ['youdao', 'google', 'microsoft'];
+const VALID_TTS_SLOW_RATES: TtsSlowRate[] = [0.7, 0.75, 0.8];
 
 function normalizeFallbackOrder(order: unknown): EngineId[] {
   if (!Array.isArray(order)) return [...DEFAULT_SETTINGS.fallbackOrder];
@@ -53,6 +54,9 @@ export function normalizeSettings(raw: Partial<ExtensionSettings> | undefined): 
   );
   merged.clickToToggleCollapse = Boolean(merged.clickToToggleCollapse);
   merged.autoExpandXLongTweet = merged.autoExpandXLongTweet !== false;
+  merged.enableSelectionTranslate = merged.enableSelectionTranslate !== false;
+  const parsedSlowRate = Number(merged.ttsSlowRate) as TtsSlowRate;
+  merged.ttsSlowRate = VALID_TTS_SLOW_RATES.includes(parsedSlowRate) ? parsedSlowRate : 0.75;
 
   return merged;
 }

@@ -1,9 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { browser } from 'wxt/browser';
 import { BUILTIN_RULES } from '../../rules';
-import { ENGINE_LABELS, ENGINE_SHORT_LABELS, TARGET_LANGUAGES } from '../../shared/constants';
+import {
+  ENGINE_LABELS,
+  ENGINE_SHORT_LABELS,
+  TARGET_LANGUAGES,
+  TTS_SLOW_RATES,
+} from '../../shared/constants';
 import {
   sendBackgroundMessage,
   type CacheStatsResponse,
+  type ContentRequest,
   type TestEngineResponse,
 } from '../../shared/messages';
 import { getSettings, saveSettings } from '../../shared/storage';
@@ -16,6 +23,9 @@ import type {
   FontColorMode,
   FontSizeMode,
   TargetLang,
+  TtsChannel,
+  TtsPlaybackState,
+  TtsSlowRate,
   UiTheme,
 } from '../../shared/types';
 
@@ -32,6 +42,44 @@ const THEME_OPTIONS: Array<{ id: UiTheme; label: string }> = [
   { id: 'light', label: '浅色' },
   { id: 'dark', label: '深色' },
 ];
+
+const TTS_VOICE_TEST_TEXT = 'Hello, this is a voice test.';
+
+interface TtsTestStatus {
+  playbackId: string;
+  state: TtsPlaybackState;
+  channel?: TtsChannel;
+  degraded?: boolean;
+  fallbackReason?: string;
+  error?: string;
+}
+
+function formatTtsStatusBadge(status: TtsTestStatus): {
+  text: string;
+  tone: 'info' | 'ok' | 'warn' | 'err';
+} {
+  const reasonSuffix = status.fallbackReason ? `（${status.fallbackReason}）` : '';
+
+  if (status.state === 'loading') {
+    return { text: '正在加载音频...', tone: 'info' };
+  }
+  if (status.state === 'error') {
+    return { text: status.error ? `试听失败：${status.error}` : '试听失败', tone: 'err' };
+  }
+  if (status.state === 'playing') {
+    if (status.channel === 'speechSynthesis') {
+      return { text: `已回退至浏览器本地语音播放中${reasonSuffix}`, tone: 'warn' };
+    }
+    return { text: 'Google TTS 播放中', tone: 'ok' };
+  }
+  if (status.channel === 'speechSynthesis') {
+    return { text: `试听完成 · 已回退至浏览器本地语音${reasonSuffix}`, tone: 'warn' };
+  }
+  if (status.channel === 'google') {
+    return { text: '试听完成 · Google TTS 正常', tone: 'ok' };
+  }
+  return { text: '已停止', tone: 'info' };
+}
 
 interface InfoTipProps {
   id: string;
@@ -81,6 +129,9 @@ export default function App() {
   const [ruleSelector, setRuleSelector] = useState('');
   const [ruleExclude, setRuleExclude] = useState('');
 
+  const [ttsTest, setTtsTest] = useState<TtsTestStatus | null>(null);
+  const activeTtsIdRef = useRef<string | null>(null);
+
   useEffect(() => {
     void (async () => {
       const s = await getSettings();
@@ -89,6 +140,89 @@ export default function App() {
       await refreshCacheStats();
     })();
   }, []);
+
+  useEffect(() => {
+    const onMessage = (rawMessage: unknown): boolean => {
+      const msg = rawMessage as ContentRequest | undefined;
+      if (!msg || msg.type !== 'TTS_STATE_UPDATE') return false;
+      if (activeTtsIdRef.current !== msg.playbackId) return false;
+
+      if (msg.state === 'ended' || msg.state === 'error') {
+        activeTtsIdRef.current = null;
+      }
+
+      setTtsTest((prev) => {
+        if (!prev || prev.playbackId !== msg.playbackId) return prev;
+        return {
+          ...prev,
+          state: msg.state,
+          channel: msg.channel ?? prev.channel,
+          degraded: typeof msg.degraded === 'boolean' ? msg.degraded : prev.degraded,
+          fallbackReason: msg.fallbackReason ?? prev.fallbackReason,
+          error: msg.error,
+        };
+      });
+      return false;
+    };
+
+    browser.runtime.onMessage.addListener(onMessage);
+    return () => {
+      browser.runtime.onMessage.removeListener(onMessage);
+      if (activeTtsIdRef.current) {
+        void sendBackgroundMessage({
+          type: 'TTS_STOP',
+          playbackId: activeTtsIdRef.current,
+        }).catch(() => {});
+        activeTtsIdRef.current = null;
+      }
+    };
+  }, []);
+
+  async function handleTestTts(): Promise<void> {
+    const isBusy = Boolean(ttsTest && (ttsTest.state === 'loading' || ttsTest.state === 'playing'));
+
+    if (isBusy && activeTtsIdRef.current) {
+      const stopId = activeTtsIdRef.current;
+      activeTtsIdRef.current = null;
+      setTtsTest(null);
+      await sendBackgroundMessage({ type: 'TTS_STOP', playbackId: stopId }).catch(() => {});
+      return;
+    }
+
+    const playbackId = `opt_tts_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    activeTtsIdRef.current = playbackId;
+    setTtsTest({
+      playbackId,
+      state: 'loading',
+    });
+
+    try {
+      const res = await sendBackgroundMessage<{ ok: boolean; error?: string }>({
+        type: 'TTS_PLAY',
+        playbackId,
+        text: TTS_VOICE_TEST_TEXT,
+        lang: 'en-US',
+        rate: 1.0,
+      });
+      if (!res?.ok && activeTtsIdRef.current === playbackId) {
+        activeTtsIdRef.current = null;
+        setTtsTest({
+          playbackId,
+          state: 'error',
+          error: res?.error || '播放启动失败',
+        });
+      }
+    } catch (err) {
+      if (activeTtsIdRef.current === playbackId) {
+        activeTtsIdRef.current = null;
+        setTtsTest({
+          playbackId,
+          state: 'error',
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+  }
 
   useEffect(() => {
     if (!settings) return;
@@ -651,10 +785,132 @@ export default function App() {
         </div>
       </section>
 
-      {/* 4. 站点规则管理 */}
+      {/* 4. 划词翻译与语音设置 */}
+      <section className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-5 space-y-4 shadow-2xs">
+        <div>
+          <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+            4. 划词翻译与语音设置
+          </h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            全网划词弹窗与免费美音朗读，修改后自动实时同步至所有打开的网页
+          </p>
+        </div>
+
+        {/* 启用划词翻译总开关 */}
+        <label className="flex items-center justify-between p-3 rounded-lg border border-slate-200 dark:border-slate-800 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50">
+          <div className="pr-3">
+            <div className="text-xs font-medium text-slate-800 dark:text-slate-100">
+              启用划词翻译
+            </div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+              开启后在任意网页划选文本将弹出翻译与朗读确认条；关闭后全网不再弹出，且不影响自动滚动双语翻译
+            </div>
+          </div>
+          <input
+            type="checkbox"
+            checked={Boolean(settings.enableSelectionTranslate)}
+            onChange={(e) =>
+              void patchSettings(
+                { enableSelectionTranslate: e.target.checked },
+                e.target.checked ? '已启用划词翻译' : '已关闭划词翻译',
+              )
+            }
+            className="w-4 h-4 accent-blue-600 cursor-pointer shrink-0"
+          />
+        </label>
+
+        {/* Google TTS 语音引擎与试听测试 */}
+        <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                语音朗读引擎：Google TTS（美音）
+              </div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                支持长句自动分段连播与多语种朗读；请求失败或超时时自动静默回退至浏览器本地语音
+              </div>
+            </div>
+
+            {(() => {
+              const isBusy = Boolean(
+                ttsTest && (ttsTest.state === 'loading' || ttsTest.state === 'playing'),
+              );
+              return (
+                <button
+                  type="button"
+                  onClick={() => void handleTestTts()}
+                  className={`px-3 py-1.5 rounded-md text-xs font-medium shrink-0 cursor-pointer transition ${
+                    isBusy
+                      ? 'bg-blue-600 text-white hover:bg-blue-700 dark:bg-sky-500 dark:text-slate-950'
+                      : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700'
+                  }`}
+                >
+                  {isBusy ? '停止试听' : '试听语音'}
+                </button>
+              );
+            })()}
+          </div>
+
+          {ttsTest &&
+            (() => {
+              const badge = formatTtsStatusBadge(ttsTest);
+              return (
+                <div
+                  className={`text-[11px] font-medium ${
+                    badge.tone === 'ok'
+                      ? 'text-emerald-700 dark:text-emerald-400'
+                      : badge.tone === 'warn'
+                        ? 'text-amber-600 dark:text-amber-400'
+                        : badge.tone === 'err'
+                          ? 'text-rose-600 dark:text-rose-400'
+                          : 'text-blue-600 dark:text-sky-400'
+                  }`}
+                >
+                  {badge.text}
+                </div>
+              );
+            })()}
+        </div>
+
+        {/* 慢速朗读倍速 */}
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+          <div>
+            <div className="text-xs font-medium text-slate-700 dark:text-slate-300">
+              慢速朗读倍速
+            </div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+              作用于划词弹窗中的慢速朗读按钮，方便听清长句连读
+            </div>
+          </div>
+
+          <div className="inline-flex rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5 gap-1">
+            {TTS_SLOW_RATES.map((rate: TtsSlowRate) => {
+              const active = settings.ttsSlowRate === rate;
+              return (
+                <button
+                  key={rate}
+                  type="button"
+                  onClick={() =>
+                    void patchSettings({ ttsSlowRate: rate }, `慢速朗读已设为 ${rate}x`)
+                  }
+                  className={`px-3 py-1 rounded-md text-xs font-mono font-medium transition cursor-pointer ${
+                    active
+                      ? 'bg-white text-blue-600 shadow-2xs dark:bg-slate-700 dark:text-sky-300'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                  }`}
+                >
+                  {rate}x
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* 5. 站点规则管理 */}
       <section className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-5 space-y-4 shadow-2xs">
         <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
-          4. 站点适配规则管理
+          5. 站点适配规则管理
         </h2>
 
         <div className="space-y-2">
@@ -829,12 +1085,12 @@ export default function App() {
         </div>
       </section>
 
-      {/* 5. 缓存管理 */}
+      {/* 6. 缓存管理 */}
       <section className="relative overflow-visible bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-5 flex flex-wrap items-center justify-between gap-4 shadow-2xs">
         <div>
           <div className="inline-flex items-start gap-1">
             <h2 className="text-sm font-semibold text-slate-900 dark:text-white leading-snug">
-              5. IndexedDB 本地译文缓存
+              6. IndexedDB 本地译文缓存
             </h2>
             <InfoTip
               id="cache-info-tooltip"

@@ -20,6 +20,7 @@ import {
   renderManualTrigger,
   renderTranslation,
 } from './injector';
+import { SELECTION_HOST_ATTR } from './selection';
 import { watchSpaNavigation } from './spa';
 
 type NodeStatus = 'idle' | 'loading' | 'done' | 'error' | 'manual_ready';
@@ -488,7 +489,11 @@ export class ScrollTranslatorController {
   private isOwnNode(node: Node): boolean {
     const el = node instanceof HTMLElement ? node : node.parentElement;
     if (!el) return false;
-    return el.getAttribute(OWN_ATTR) === '1' || Boolean(el.closest(`[${OWN_ATTR}="1"]`));
+    return (
+      el.getAttribute(OWN_ATTR) === '1' ||
+      el.getAttribute(SELECTION_HOST_ATTR) === '1' ||
+      Boolean(el.closest(`[${OWN_ATTR}="1"], [${SELECTION_HOST_ATTR}="1"]`))
+    );
   }
 
   private attachMutationObserver(attempt: number): void {
@@ -530,10 +535,7 @@ export class ScrollTranslatorController {
         const m = mutations[i];
         const targetEl =
           m.target instanceof HTMLElement ? m.target : m.target.parentElement;
-        if (
-          targetEl &&
-          (targetEl.getAttribute(OWN_ATTR) === '1' || targetEl.closest(`[${OWN_ATTR}="1"]`))
-        ) {
+        if (targetEl && this.isOwnNode(targetEl)) {
           continue;
         }
 

@@ -14,6 +14,7 @@ interface BatchBucket {
   key: string;
   preferredEngine: EngineId;
   targetLang: TargetLang;
+  preferEvenIfCooled?: boolean;
   items: Map<string, Waiter[]>;
   totalChars: number;
   timer: ReturnType<typeof setTimeout> | null;
@@ -26,8 +27,10 @@ export async function scheduleTranslation(params: {
   targetLang: TargetLang;
   preferredEngine: EngineId;
   forceRefresh?: boolean;
+  exactEngineCache?: boolean;
+  immediate?: boolean;
 }): Promise<TranslateItemResult> {
-  const { text, targetLang, preferredEngine, forceRefresh } = params;
+  const { text, targetLang, preferredEngine, forceRefresh, exactEngineCache, immediate } = params;
   const settings = await getSettings();
 
   if (!forceRefresh) {
@@ -35,7 +38,7 @@ export async function scheduleTranslation(params: {
       preferredEngine,
       targetLang,
       text,
-      settings.crossEngineCache,
+      exactEngineCache ? false : settings.crossEngineCache,
     );
     if (cached) {
       return {
@@ -49,13 +52,16 @@ export async function scheduleTranslation(params: {
     }
   }
 
-  const key = `${preferredEngine}:${targetLang}`;
+  const key = exactEngineCache
+    ? `${preferredEngine}:${targetLang}:exact`
+    : `${preferredEngine}:${targetLang}`;
   let bucket = buckets.get(key);
   if (!bucket) {
     bucket = {
       key,
       preferredEngine,
       targetLang,
+      preferEvenIfCooled: Boolean(exactEngineCache),
       items: new Map(),
       totalChars: 0,
       timer: null,
@@ -73,6 +79,7 @@ export async function scheduleTranslation(params: {
     }
 
     if (
+      immediate ||
       bucket!.items.size >= MAX_BATCH_ITEMS ||
       bucket!.totalChars >= MAX_BATCH_CHARS
     ) {
@@ -101,7 +108,10 @@ function flushBucket(bucket: BatchBucket): void {
   void executeBatch(bucket, uniqueTexts);
 }
 
-async function buildEngineOrder(preferred: EngineId): Promise<EngineId[]> {
+async function buildEngineOrder(
+  preferred: EngineId,
+  preferEvenIfCooled = false,
+): Promise<EngineId[]> {
   const settings = await getSettings();
   const deduped: EngineId[] = [];
   for (const eng of [preferred, ...settings.fallbackOrder]) {
@@ -111,7 +121,9 @@ async function buildEngineOrder(preferred: EngineId): Promise<EngineId[]> {
   const active: EngineId[] = [];
   const cooled: EngineId[] = [];
   for (const eng of deduped) {
-    if (await isInCooldown(eng)) {
+    if (preferEvenIfCooled && eng === preferred) {
+      active.unshift(eng);
+    } else if (await isInCooldown(eng)) {
       cooled.push(eng);
     } else {
       active.push(eng);
@@ -122,7 +134,7 @@ async function buildEngineOrder(preferred: EngineId): Promise<EngineId[]> {
 
 async function executeBatch(bucket: BatchBucket, uniqueTexts: string[]): Promise<void> {
   const settings = await getSettings();
-  const engines = await buildEngineOrder(bucket.preferredEngine);
+  const engines = await buildEngineOrder(bucket.preferredEngine, bucket.preferEvenIfCooled);
   let lastErrorMsg = 'All translation engines failed';
 
   for (const engine of engines) {

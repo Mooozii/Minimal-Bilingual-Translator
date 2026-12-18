@@ -16,6 +16,8 @@ export type SiteMode = 'auto' | 'manual' | 'disabled';
 export type UiTheme = 'system' | 'light' | 'dark';
 export type FontSizeMode = 'match' | 'custom';
 export type FontColorMode = 'match' | 'muted' | 'custom';
+export type TtsSlowRate = 0.7 | 0.75 | 0.8;
+export type TtsChannel = 'google' | 'speechSynthesis';
 
 export interface SiteRule {
   id: string;
@@ -65,7 +67,18 @@ export interface ExtensionSettings {
   compressCache: boolean;
   clickToToggleCollapse: boolean;
   autoExpandXLongTweet: boolean;
+  enableSelectionTranslate: boolean;
+  ttsSlowRate: TtsSlowRate;
 }
+
+export interface DictLookupResult {
+  ok: boolean;
+  word: string;
+  usPhonetic?: string;
+  definitions?: string[];
+}
+
+export type TtsPlaybackState = 'loading' | 'playing' | 'ended' | 'error';
 
 export interface TranslateItemResult {
   ok: boolean;

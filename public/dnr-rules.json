@@ -113,5 +113,28 @@
       "urlFilter": "||dict.youdao.com/webtranslate",
       "resourceTypes": ["xmlhttprequest"]
     }
+  },
+  {
+    "id": 6,
+    "priority": 1,
+    "action": {
+      "type": "modifyHeaders",
+      "requestHeaders": [
+        {
+          "header": "Referer",
+          "operation": "set",
+          "value": "https://translate.google.com/"
+        },
+        {
+          "header": "User-Agent",
+          "operation": "set",
+          "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        }
+      ]
+    },
+    "condition": {
+      "urlFilter": "||translate.google.com/translate_tts",
+      "resourceTypes": ["xmlhttprequest", "media"]
+    }
   }
 ]

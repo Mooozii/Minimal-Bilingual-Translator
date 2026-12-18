@@ -7,9 +7,20 @@ import { getSettings } from '../shared/storage';
 import type { EngineTestResult } from '../shared/types';
 import { clearCache, getCacheStats } from './cache';
 import { resetAllCooldowns } from './cooldown';
+import { lookupDictionary } from './dict';
 import { scheduleTranslation } from './scheduler';
+import {
+  handleOffscreenTtsState,
+  handleTabRemovedForTts,
+  startTtsPlayback,
+  stopTtsPlayback,
+} from './ttsManager';
 
-async function handleBackgroundMessage(message: BackgroundRequest): Promise<unknown> {
+async function handleBackgroundMessage(
+  message: BackgroundRequest,
+  senderTabId?: number,
+  senderUrl?: string,
+): Promise<unknown> {
   switch (message.type) {
     case 'TRANSLATE_TEXT': {
       return scheduleTranslation({
@@ -17,7 +28,36 @@ async function handleBackgroundMessage(message: BackgroundRequest): Promise<unkn
         targetLang: message.targetLang,
         preferredEngine: message.preferredEngine,
         forceRefresh: message.forceRefresh,
+        exactEngineCache: message.exactEngineCache,
+        immediate: message.immediate,
       });
+    }
+    case 'LOOKUP_DICT': {
+      return lookupDictionary(message.word, message.targetLang);
+    }
+    case 'TTS_PLAY': {
+      return startTtsPlayback({
+        tabId: senderTabId,
+        senderUrl,
+        playbackId: message.playbackId,
+        text: message.text,
+        lang: message.lang,
+        rate: message.rate,
+      });
+    }
+    case 'TTS_STOP': {
+      return stopTtsPlayback(message.playbackId);
+    }
+    case 'OFFSCREEN_TTS_STATE': {
+      handleOffscreenTtsState(
+        message.playbackId,
+        message.state,
+        message.channel,
+        message.degraded,
+        message.fallbackReason,
+        message.error,
+      );
+      return { ok: true };
     }
     case 'TEST_ENGINE': {
       const settings = await getSettings();
@@ -69,11 +109,19 @@ async function handleBackgroundMessage(message: BackgroundRequest): Promise<unkn
 export function initBackground(): void {
   void warmupMicrosoftAuth();
 
-  browser.runtime.onMessage.addListener((rawMessage, _sender, sendResponse) => {
+  browser.tabs.onRemoved.addListener((tabId) => {
+    handleTabRemovedForTts(tabId);
+  });
+
+  browser.runtime.onMessage.addListener((rawMessage, sender, sendResponse) => {
     const message = rawMessage as BackgroundRequest | undefined;
     if (!message || typeof message.type !== 'string') return false;
     const handledTypes = new Set([
       'TRANSLATE_TEXT',
+      'LOOKUP_DICT',
+      'TTS_PLAY',
+      'TTS_STOP',
+      'OFFSCREEN_TTS_STATE',
       'TEST_ENGINE',
       'GET_CACHE_STATS',
       'CLEAR_CACHE',
@@ -82,7 +130,7 @@ export function initBackground(): void {
     ]);
     if (!handledTypes.has(message.type)) return false;
 
-    void handleBackgroundMessage(message)
+    void handleBackgroundMessage(message, sender.tab?.id, sender.url)
       .then((res) => sendResponse(res))
       .catch((err) => {
         sendResponse({

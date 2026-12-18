@@ -1,4 +1,6 @@
-import type { EngineId, ExtensionSettings, TargetLang } from './types';
+import type { EngineId, ExtensionSettings, TargetLang, TtsSlowRate } from './types';
+
+export const TTS_SLOW_RATES: TtsSlowRate[] = [0.7, 0.75, 0.8];
 
 export const ENGINE_LABELS: Record<EngineId, string> = {
   youdao: '有道翻译',
@@ -100,4 +102,6 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
   compressCache: true,
   clickToToggleCollapse: false,
   autoExpandXLongTweet: true,
+  enableSelectionTranslate: true,
+  ttsSlowRate: 0.75,
 };
